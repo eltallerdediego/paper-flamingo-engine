@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "paper-flamingo-engine"
+version = "0.0.1"
+description = "Local-first parser for US bank statement PDFs. Every account is checked against the statement's own balances."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+keywords = ["bank statement", "pdf", "parser", "reconciliation", "personal finance"]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial :: Accounting",
+]
+# Exact pin: parsers depend on pdfplumber's line extraction, and
+# extract_text_lines() is marked experimental upstream.
+dependencies = ["pdfplumber==0.11.11"]
+
+[project.urls]
+Source = "https://github.com/eltallerdediego/paper-flamingo-engine"
+Issues = "https://github.com/eltallerdediego/paper-flamingo-engine/issues"
+
+[project.scripts]
+flamingo = "paper_flamingo_engine.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "ruff==0.17.8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/paper_flamingo_engine"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
