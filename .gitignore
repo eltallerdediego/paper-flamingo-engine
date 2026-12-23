@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Never commit statement PDFs (see CONTRIBUTING.md). Tests generate synthetic PDFs at run time.
+*.pdf
+*.PDF
