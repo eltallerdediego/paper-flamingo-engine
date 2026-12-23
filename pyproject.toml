@@ -10,6 +10,7 @@ readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{ name = "eltallerdediego" }]
 keywords = ["bank statement", "pdf", "parser", "reconciliation", "personal finance"]
 classifiers = [
     "Development Status :: 1 - Planning",
