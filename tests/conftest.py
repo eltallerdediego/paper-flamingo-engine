@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from paper_flamingo_engine.model import Document, Line, Page, Word
+
 
 def make_pdf(path: Path, lines: list[str]) -> Path:
     """Write a minimal one-page PDF with Helvetica text, one string per line. Synthetic data only."""
@@ -41,3 +43,79 @@ def text_pdf(tmp_path: Path) -> Path:
 @pytest.fixture
 def short_pdf(tmp_path: Path) -> Path:
     return make_pdf(tmp_path / "scan.pdf", ["too little text"])
+
+
+def make_doc(*pages: list[str]) -> Document:
+    return Document(
+        pages=tuple(
+            Page(
+                number=n,
+                lines=tuple(
+                    Line(
+                        text=t, top=10.0 * i, words=tuple(Word(w, 50 * k, 50 * k + 40) for k, w in enumerate(t.split()))
+                    )
+                    for i, t in enumerate(lines)
+                ),
+            )
+            for n, lines in enumerate(pages, 1)
+        )
+    )
+
+
+def amex_doc(closing: str = "$222.75") -> Document:
+    """An invented statement in the layout American Express prints."""
+    return make_doc(
+        [
+            "American Express® Gold Card p. 1/3",
+            "Closing Date01/20/26",
+            "Account Ending8-12345",
+            "Payment Due Date 02/14/26",
+            "Account Summary",
+            "Pay In Full",
+            "some notice text Previous Balance $0.00",
+            "New Balance = $0.00",
+            "more notice text Previous Balance $150.00",
+            "New Balance = $222.75",
+            "$35,000 Account Total",
+            "$30 1 year Previous Balance $150.00",
+            f"New Balance {closing}",
+        ],
+        [
+            "Payments and Credits",
+            "Summary",
+            "Payments $0.00 -$150.00 -$150.00",
+            "Detail *Indicates posting date",
+            "Payments Amount",
+            "12/28/25* ONLINE PAYMENT - THANK YOU -$150.00",
+            "Credits Amount",
+            "01/02/26 CORNER STORE SPRINGFIELD ZZ -$7.25⧫",
+            "New Charges",
+            "Detail ⧫ - Pay Over Time and/or Cash Advance features",
+            "JANE SAMPLE",
+            "Card Ending8-12345",
+            "Amount",
+            "12/30/25 CORNER STORE SPRINGFIELD ZZ $80.00⧫",
+            "800-555-0100",
+            "GROCERY STORE",
+            "JOHN SAMPLE",
+            "Card Ending8-54321",
+            "Amount",
+            "01/05/26 BOOKSHOP $100.00",
+            "Continued on next page",
+        ],
+        [
+            "JANE SAMPLE Account Ending 8-12345 p. 3/3",
+            "Fees",
+            "Amount",
+            "01/20/26 ANNUAL FEE $40.00",
+            "Learn more about eligible charges marked ⧫",
+            "on our website.",
+            "Total Fees for this Period $40.00",
+            "Interest Charged",
+            "01/20/26 INTEREST CHARGE $10.00",
+            "Total Interest Charged for this Period $10.00",
+            "About Trailing Interest",
+            "01/21/26 not a transaction $5.00",
+            "Days in Billing Period:31",
+        ],
+    )

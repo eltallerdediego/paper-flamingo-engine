@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Literal, Protocol
 
+from paper_flamingo_engine.banks.amex import Amex
 from paper_flamingo_engine.errors import NotParsed
 from paper_flamingo_engine.model import Document, ParsedAccount
 
@@ -18,7 +19,7 @@ class Parser(Protocol):
     def parse(self, doc: Document) -> list[ParsedAccount]: ...
 
 
-PARSERS: list[Parser] = []
+PARSERS: list[Parser] = [Amex()]
 
 
 def detect(doc: Document) -> Parser:

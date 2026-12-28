@@ -12,7 +12,7 @@ Public, open-source repo. Local-first Python package that parses US bank stateme
 - `uv sync`, `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, `uv build`
 
 ## Layout (`src/paper_flamingo_engine/`)
-`document.py` (PDF -> lines/words) -> `banks/` (detect, parse; register parsers in `PARSERS`) -> `reconcile.py` (never called inside a parser) -> `output.py` / `cli.py`. `engine.py` ties them together; `anonymize.py` turns a `Document` into a fixture (allow-list in `structural.py`: phrases banks print; single words only when unavoidable); `model.py` holds the types, `errors.py` the reason codes.
+`document.py` (PDF -> lines/words) -> `banks/` (detect, parse; register parsers in `PARSERS`; use `common.py` for money, dates and headers) -> `reconcile.py` (never called inside a parser) -> `output.py` / `cli.py`. `engine.py` ties them together; `anonymize.py` turns a `Document` into a fixture (allow-list in `structural.py`: phrases banks print; single words only when unavoidable); `model.py` holds the types, `errors.py` the reason codes.
 
 ## Docs
 Update README.md and this file in the same PR as any change to CLI flags, exit or reason codes, output format, or supported banks.
