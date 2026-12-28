@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 
 from paper_flamingo_engine import __version__
+from paper_flamingo_engine.anonymize import LeakFound, anonymize, dump_fixture
+from paper_flamingo_engine.document import extract
 from paper_flamingo_engine.engine import parse_file
 from paper_flamingo_engine.errors import NotParsed
 from paper_flamingo_engine.output import csv_name, to_csv, to_dict
@@ -33,6 +35,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", choices=["json", "csv"], default="json")
     p.add_argument("--out", type=Path, metavar="DIR", help="write files here instead of stdout (required for csv)")
     p.add_argument("--allow-unverified", action="store_true", help="also write accounts that did not reconcile")
+    a = sub.add_parser("anonymize", help="turn a statement into a fixture that can be shared after review")
+    a.add_argument("file", type=Path, metavar="FILE")
+    a.add_argument("--out", type=Path, required=True, metavar="FIXTURE.json")
     return parser
 
 
@@ -42,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return EXIT_VERIFIED
+    if args.command == "anonymize":
+        if args.out.suffix.lower() != ".json":
+            parser.error("anonymize --out must end in .json")  # never overwrite a statement
+        return _anonymize(args)
     if args.format == "csv" and args.out is None:
         parser.error("--format csv needs --out DIR (one CSV per account)")
     return _parse(args)
@@ -80,6 +89,25 @@ def _parse(args: argparse.Namespace) -> int:
         else:
             print(text)
     return code
+
+
+def _anonymize(args: argparse.Namespace) -> int:
+    name = args.file.name
+    try:
+        fixture = anonymize(extract(args.file))
+    except NotParsed as exc:
+        print(f"flamingo: {name}: {exc.reason}", file=sys.stderr)
+        return EXIT_NOT_PARSED
+    except LeakFound as exc:
+        where = ", ".join(f"page {page} line {line}" for page, line in exc.places)
+        print(f"flamingo: {name}: leak_check_failed, nothing written ({where})", file=sys.stderr)
+        return EXIT_NOT_PARSED
+    except Exception:  # noqa: BLE001 - the message or traceback could quote statement text
+        print(f"flamingo: {name}: anonymizer_error, nothing written", file=sys.stderr)
+        return EXIT_NOT_PARSED
+    args.out.write_text(dump_fixture(fixture), encoding="utf-8")
+    print(f"flamingo: wrote {args.out}. Read all of it before you share it.", file=sys.stderr)
+    return EXIT_VERIFIED
 
 
 def _unique(name: str, used: set[str]) -> str:

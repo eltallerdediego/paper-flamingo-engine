@@ -7,7 +7,14 @@ Do not add, attach or paste real bank statements, or any text, numbers or screen
 
 `*.pdf` is git-ignored for this reason. Tests generate their own synthetic PDFs.
 
-To report a statement the engine can't read, describe the bank, account type and what went wrong. An anonymizer that turns a statement into a shareable fixture is planned; until it exists, please don't share the file.
+The one exception is a fixture written by `flamingo anonymize`, which replaces the contents and keeps the layout.
+
+To report a statement the engine can't read:
+1. Run `flamingo anonymize statement.pdf --out fixture.json`.
+2. Read the whole file. If you recognize anything (a name, a place, an amount), don't share it; open an issue that says what kind of text survived, without quoting it.
+3. Open an issue with the bank, the account type, what went wrong and the fixture.
+
+Don't edit a fixture by hand. The maintainer reviews every fixture before it is committed to `tests/fixtures/`, and CI checks each one for leftover text.
 
 ## Development
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.11+.
@@ -21,5 +28,5 @@ uv run ruff format --check
 
 ## Pull requests
 - One bank or one feature per pull request.
-- Add or update tests with synthetic data only.
+- Add or update tests with synthetic data or reviewed fixtures only.
 - CI must pass on Python 3.11, 3.12 and 3.13.

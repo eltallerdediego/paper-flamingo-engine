@@ -29,10 +29,25 @@ Accounts that don't reconcile are listed with a reason but their transactions ar
 |---|---|
 | 0 | every account verified |
 | 1 | at least one account failed or could not be verified |
-| 2 | a file was not parsed: `no_text_layer`, `unsupported_bank`, `ambiguous_bank`, `unreadable` or `parser_error` |
+| 2 | a file was not parsed: `no_text_layer`, `unsupported_bank`, `ambiguous_bank`, `unreadable` or `parser_error`; or `anonymize` refused to write: `leak_check_failed` or `anonymizer_error` |
 | 64 | usage error |
 
 Amounts are strings with exact cents. Negative lowers a deposit balance or adds card debt.
+
+## Reporting a statement that doesn't parse
+```bash
+flamingo anonymize statement.pdf --out fixture.json
+```
+
+This writes the statement's layout with its contents replaced, for any bank, whether or not it parses:
+
+- Letters become `x` and digits become `0`, except in labels that banks print on every statement ("New Balance", "Payment Due Date"). On lines that start with a date, such as transactions, nothing is kept.
+- Amounts become random amounts of the same shape. All dates move by the same number of months.
+- If the built-in checks find anything else left over, nothing is written.
+
+A fixture still shows word lengths, days of the month, how many digits each amount has and which amounts are equal. Read all of it before you share it; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Fixtures prove that a parser reads a real layout. Parsing of real PDFs is checked privately by the maintainer, because those files can't be published.
 
 ## Privacy
 Statements are read locally and nothing leaves your machine. Never share real statements in issues or pull requests; see [CONTRIBUTING.md](CONTRIBUTING.md).
