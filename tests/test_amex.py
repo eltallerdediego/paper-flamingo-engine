@@ -1,12 +1,14 @@
-"""The amex_doc statement is invented."""
+"""The amex_doc statement is invented; tests/fixtures/ holds anonymized real layouts."""
 
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 from conftest import amex_doc, make_doc
 
+from paper_flamingo_engine.anonymize import load_fixture
 from paper_flamingo_engine.banks import detect
 from paper_flamingo_engine.banks.amex import Amex
 from paper_flamingo_engine.banks.common import match_header, parse_date, parse_money
@@ -35,6 +37,18 @@ def test_statement():
         (date(2026, 1, 20), "ANNUAL FEE", D("-40.00"), 3, 3),
         (date(2026, 1, 20), "INTEREST CHARGE", D("-10.00"), 3, 8),
     ]
+
+
+@pytest.mark.parametrize(("name", "rows", "credits"), [("amex-1", 23, 2), ("amex-2", 48, 2)])
+def test_real_layouts(name, rows, credits):
+    doc = load_fixture(Path(__file__).parent / "fixtures" / f"{name}.json")
+    assert detect(doc).bank == "American Express"
+    account = parse(doc)
+    assert reconcile(account).status == "verified"
+    assert len(account.transactions) == rows
+    assert sum(t.amount > 0 for t in account.transactions) == credits
+    # Labels are kept in fixtures, so one inside a description means that the parser read past the row.
+    assert not any(set(t.description.lower()) & set("abcdefghijklmnopqrstuvwyz") for t in account.transactions)
 
 
 def without_total_block(doc, drop: slice):
