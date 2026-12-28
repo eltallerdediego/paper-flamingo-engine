@@ -11,6 +11,12 @@ Public, open-source repo. Local-first Python package that parses US bank stateme
 ## Commands
 - `uv sync`, `uv run pytest`, `uv run ruff check`, `uv run ruff format --check`, `uv build`
 
+## Layout (`src/paper_flamingo_engine/`)
+`document.py` (PDF -> lines/words) -> `banks/` (detect, parse; register parsers in `PARSERS`) -> `reconcile.py` (never called inside a parser) -> `output.py` / `cli.py`. `engine.py` ties them together; `model.py` holds the types, `errors.py` the reason codes.
+
+## Docs
+Update README.md and this file in the same PR as any change to CLI flags, exit or reason codes, output format, or supported banks.
+
 ## Context
 - v0.1 design and real-statement parity checks live in the private Paper Flamingo repo (`docs/roadmap/oss-engine-v0.1-design.md`, `scripts/`).
 - PDF text via pdfplumber, pinned exactly.
