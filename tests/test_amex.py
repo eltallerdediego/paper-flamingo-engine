@@ -74,6 +74,8 @@ def test_other_statements_are_not_claimed(lines):
     [
         ("$1,234.56", "1234.56"),
         ("-$5.00", "-5.00"),
+        ("-$5", "-5"),
+        ("$35,000", "35000"),
         (".66", "0.66"),
         ("- $5.00", "-5.00"),
         ("12.34-", "-12.34"),
@@ -85,7 +87,7 @@ def test_parse_money(text, value):
     assert parse_money(text) == D(value)
 
 
-@pytest.mark.parametrize("text", ["", "$5", "1.234.56", "12.345", "1,23.45"])
+@pytest.mark.parametrize("text", ["", "5", "$", "1.234.56", "12.345", "1,23.45"])
 def test_parse_money_rejects(text):
     with pytest.raises(ValueError):
         parse_money(text)

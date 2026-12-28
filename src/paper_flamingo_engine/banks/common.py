@@ -7,15 +7,17 @@ from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 
-_MONEY = re.compile(r"([+-]?)\s*\$?\s*((?:\d{1,3}(?:,\d{3})+|\d+)?\.\d\d)(-|\s*CR)?")
+_MONEY = re.compile(
+    r"([+-]?)\s*((?:\$\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)?\.\d\d|\$\s*(?:\d{1,3}(?:,\d{3})+|\d+))(-|\s*CR)?"
+)
 
 
 def parse_money(text: str) -> Decimal:
-    """`$1,234.56`, `-$5.00`, `.66`, `12.34-`; a trailing `CR` is a credit, so negative."""
+    """`$1,234.56`, `-$5`, `.66`, `12.34-`; a trailing `CR` is a credit, so negative."""
     m = _MONEY.fullmatch(text.strip())
     if m is None:
         raise ValueError("not an amount")
-    value = Decimal(m[2].replace(",", ""))
+    value = Decimal(re.sub(r"[$,\s]", "", m[2]))
     return -value if m[1] == "-" or m[3] else value
 
 
