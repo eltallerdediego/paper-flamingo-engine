@@ -16,9 +16,12 @@ import json
 import random
 import re
 from collections.abc import Callable, Iterator
+from decimal import Decimal
 from pathlib import Path
 
-from paper_flamingo_engine.model import Document, Line, Page, Word
+from paper_flamingo_engine import banks
+from paper_flamingo_engine.model import Document, Line, Page, ParsedAccount, Word
+from paper_flamingo_engine.reconcile import reconcile
 from paper_flamingo_engine.structural import PHRASES, WORDS
 
 FORMAT = "paper-flamingo-fixture/1"
@@ -79,13 +82,33 @@ class LeakFound(Exception):
         self.places = places  # (page number, line index)
 
 
-def anonymize(doc: Document) -> Document:
-    """Replace everything identifying, or raise LeakFound."""
-    result = _Replacer().document(doc)
+class ArithmeticNotKept(Exception):
+    """The statement does not reconcile, or no replacement amounts of the same shape do."""
+
+
+def anonymize(doc: Document, keep_arithmetic: bool = False) -> Document:
+    """Replace everything identifying, or raise LeakFound.
+
+    keep_arithmetic needs a statement that parses and reconciles; the fixture then does too. Subtotals that the parser
+    does not read stay random.
+    """
+    replacer = _Replacer()
+    if keep_arithmetic:
+        replacer.balance(_verified(doc))
+    result = replacer.document(doc)
+    if keep_arithmetic:
+        _verified(result)
     places = sorted(set(find_leaks(result)) | set(_unchanged(doc, result)))
     if places:
         raise LeakFound(places)
     return result
+
+
+def _verified(doc: Document) -> list[ParsedAccount]:
+    accounts = banks.detect(doc).parse(doc)
+    if not accounts or any(reconcile(a).status != "verified" for a in accounts):
+        raise ArithmeticNotKept
+    return accounts
 
 
 def find_leaks(doc: Document) -> list[tuple[int, int]]:
@@ -157,6 +180,37 @@ class _Replacer:
         return Document(
             pages=tuple(Page(number=p.number, lines=tuple(self._line(ln) for ln in p.lines)) for p in doc.pages)
         )
+
+    def balance(self, accounts: list[ParsedAccount]) -> None:
+        """Choose amounts for which every account's closing balance is right. Running balances are not supported."""
+        for _ in range(1000):
+            self._amounts = {}
+            if all(self._balance(a) for a in accounts):
+                return
+        raise ArithmeticNotKept
+
+    def _balance(self, account: ParsedAccount) -> bool:
+        if account.closing_balance is None or account.opening_balance is None:
+            return False
+        total = sum(self._replaced(t.amount) for t in account.transactions)
+        opening = self._replaced(account.opening_balance)
+        closing = opening - total if account.type == "credit_card" else opening + total
+        old = int(account.closing_balance * 100)
+        if (True, abs(old)) in self._amounts:  # also the opening balance or a transaction
+            return self._replaced(account.closing_balance) == closing
+        same_shape = len(str(abs(closing))) == len(str(abs(old))) and (closing < 0) == (old < 0)
+        if closing in (0, old) or not same_shape:
+            return False
+        self._amounts[True, abs(old)] = abs(closing)
+        return True
+
+    def _replaced(self, amount: Decimal) -> int:
+        """The replacement for an amount, in cents."""
+        cents = int(amount * 100)
+        key = (True, abs(cents))
+        if key not in self._amounts:
+            self._amounts[key] = self._amount(abs(cents))
+        return self._amounts[key] if cents >= 0 else -self._amounts[key]
 
     def _line(self, line: Line) -> Line:
         row = _is_row(line)

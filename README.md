@@ -2,7 +2,14 @@
 
 Local-first parser for US bank statement PDFs. Every account is checked against the statement's own balances.
 
-> **Status: early development.** Nothing parses yet: the core (extraction, reconciliation, CLI, JSON/CSV output) is on `main`, but no bank parser is, so every text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
+> **Status: early development.** `main` parses American Express credit cards; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
+
+## Supported banks
+| Bank | Accounts | Status |
+|---|---|---|
+| American Express | credit card | stable: checked on 9 real statements, 435 transactions |
+
+Bank of America, Chase, Citi, Ally and Capital One are next.
 
 ## What it will do
 - Read text-based PDF statements from major US banks and credit cards on your own computer. No network calls, no uploads.
@@ -29,7 +36,7 @@ Accounts that don't reconcile are listed with a reason but their transactions ar
 |---|---|
 | 0 | every account verified |
 | 1 | at least one account failed or could not be verified |
-| 2 | a file was not parsed: `no_text_layer`, `unsupported_bank`, `ambiguous_bank`, `unreadable` or `parser_error`; or `anonymize` refused to write: `leak_check_failed` or `anonymizer_error` |
+| 2 | a file was not parsed: `no_text_layer`, `unsupported_bank`, `ambiguous_bank`, `unreadable` or `parser_error`; or `anonymize` refused to write: `leak_check_failed`, `arithmetic_not_kept` or `anonymizer_error` |
 | 64 | usage error |
 
 Amounts are strings with exact cents. Negative lowers a deposit balance or adds card debt.
@@ -43,6 +50,7 @@ This writes the statement's layout with its contents replaced, for any bank, whe
 
 - Letters become `x` and digits become `0`, except in labels that banks print on every statement ("New Balance", "Payment Due Date"). On lines that start with a date, such as transactions, nothing is kept.
 - Amounts become random amounts of the same shape. All dates move by the same number of months.
+- With `--keep-arithmetic`, the balances still add up. This needs a statement that already parses and reconciles.
 - If the built-in checks find anything else left over, nothing is written.
 
 A fixture still shows word lengths, days of the month, how many digits each amount has and which amounts are equal. Read all of it before you share it; see [CONTRIBUTING.md](CONTRIBUTING.md).

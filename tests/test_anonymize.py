@@ -4,13 +4,23 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import make_pdf
+from conftest import amex_doc, make_pdf
 
 from paper_flamingo_engine import anonymize as anon
-from paper_flamingo_engine.anonymize import LeakFound, anonymize, dump_fixture, find_leaks, load_fixture
+from paper_flamingo_engine import cli as cli
+from paper_flamingo_engine.anonymize import (
+    ArithmeticNotKept,
+    LeakFound,
+    anonymize,
+    dump_fixture,
+    find_leaks,
+    load_fixture,
+)
+from paper_flamingo_engine.banks.amex import Amex
 from paper_flamingo_engine.cli import main
 from paper_flamingo_engine.document import extract
 from paper_flamingo_engine.model import Document, Line, Page, Word
+from paper_flamingo_engine.reconcile import reconcile
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -167,6 +177,29 @@ def test_extra_fields_in_a_fixture_are_rejected(tmp_path: Path):
     path.write_text(text.replace('"number": 1', '"number": 1, "note": "JANE"'), encoding="utf-8")
     with pytest.raises(ValueError):
         load_fixture(path)
+
+
+def test_keep_arithmetic():
+    doc = amex_doc()
+    [before] = Amex().parse(doc)
+    [after] = Amex().parse(anonymize(doc, keep_arithmetic=True))
+    assert reconcile(after).status == "verified"
+    assert len(after.transactions) == len(before.transactions)
+    assert after.closing_balance != before.closing_balance
+
+
+def test_keep_arithmetic_needs_a_statement_that_reconciles(capsys, monkeypatch, statement: Path, tmp_path: Path):
+    with pytest.raises(ArithmeticNotKept):
+        anonymize(amex_doc(closing="$999.99"), keep_arithmetic=True)
+
+    out = tmp_path / "f.json"
+    args = ["anonymize", str(statement), "--out", str(out), "--keep-arithmetic"]
+    assert main(args) == 2
+    assert "unsupported_bank" in capsys.readouterr().err
+    monkeypatch.setattr(cli, "extract", lambda path: amex_doc(closing="$999.99"))
+    assert main(args) == 2
+    assert "arithmetic_not_kept" in capsys.readouterr().err
+    assert not out.exists()
 
 
 @pytest.fixture

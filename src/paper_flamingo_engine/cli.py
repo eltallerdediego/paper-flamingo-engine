@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from paper_flamingo_engine import __version__
-from paper_flamingo_engine.anonymize import LeakFound, anonymize, dump_fixture
+from paper_flamingo_engine.anonymize import ArithmeticNotKept, LeakFound, anonymize, dump_fixture
 from paper_flamingo_engine.document import extract
 from paper_flamingo_engine.engine import parse_file
 from paper_flamingo_engine.errors import NotParsed
@@ -38,6 +38,11 @@ def _build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("anonymize", help="turn a statement into a fixture that can be shared after review")
     a.add_argument("file", type=Path, metavar="FILE")
     a.add_argument("--out", type=Path, required=True, metavar="FIXTURE.json")
+    a.add_argument(
+        "--keep-arithmetic",
+        action="store_true",
+        help="keep the balances consistent (only for statements that already parse and reconcile)",
+    )
     return parser
 
 
@@ -94,9 +99,12 @@ def _parse(args: argparse.Namespace) -> int:
 def _anonymize(args: argparse.Namespace) -> int:
     name = args.file.name
     try:
-        fixture = anonymize(extract(args.file))
+        fixture = anonymize(extract(args.file), args.keep_arithmetic)
     except NotParsed as exc:
         print(f"flamingo: {name}: {exc.reason}", file=sys.stderr)
+        return EXIT_NOT_PARSED
+    except ArithmeticNotKept:
+        print(f"flamingo: {name}: arithmetic_not_kept, nothing written", file=sys.stderr)
         return EXIT_NOT_PARSED
     except LeakFound as exc:
         where = ", ".join(f"page {page} line {line}" for page, line in exc.places)
