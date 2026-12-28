@@ -1,0 +1,143 @@
+"""The statement here is invented; tests/fixtures/ holds anonymized real layouts."""
+
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+from conftest import make_doc
+
+from paper_flamingo_engine.banks import detect
+from paper_flamingo_engine.banks.bofa import BofADeposit
+from paper_flamingo_engine.banks.common import parse_long_date
+from paper_flamingo_engine.errors import NotParsed
+from paper_flamingo_engine.reconcile import reconcile
+
+COVER = [
+    "Customer service: 1.800.555.0100",
+    "JANE SAMPLE bankofamerica.com",
+    "Your combined statement",
+    "for December 20, 2025 to January 21, 2026",
+    "Your deposit accounts Account/plan number Ending balance Details on",
+    "Bank of America Adv Plus Banking 0000 1111 2345 $1,039.50 Page 3",
+    "Regular Savings 0000 1111 6789 $75.02 Page 5",
+    "Total balance $1,114.52",
+]
+NOTICE = ["IMPORTANT INFORMATION:", "- Tell us your name and account number.", "Your Rights and Savings are explained."]
+CHECKING = [
+    "Account number: 0000 1111 2345",
+    "Your Bank of America Adv Plus Banking",
+    "JANE SAMPLE",
+    "Account summary",
+    "Beginning balance on December 20, 2025 $100.00",
+    "Deposits and other additions 1,000.00",
+    "ATM and debit card subtractions -10.50",
+    "Other subtractions -45.00",
+    "Checks -0.00",
+    "Service fees -5.00",
+    "Ending balance on January 21, 2026 $1,039.50",
+    "Deposits and other additions",
+    "Date Description Amount",
+    "12/31/25 SAMPLE EMPLOYER DES:PAYROLL ID:123 1,000.00",
+    "ID:456 PPD",
+    "continued on the next page",
+    "Set up alerts in the app.",
+    "Page 3 of 6",
+]
+CHECKING_2 = [
+    "JANE SAMPLE ! Account # 0000 1111 2345 ! December 20, 2025 to January 21, 2026",
+    "Deposits and other additions - continued",
+    "Total deposits and other additions $1,000.00",
+    "Withdrawals and other subtractions",
+    "ATM and debit card subtractions",
+    "Date Description Amount",
+    "01/02/26 CORNER STORE 01/01 SPRINGFIELD ZZ -10.50",
+    "Total ATM and debit card subtractions -$10.50",
+    "Other subtractions",
+    "Date Description Amount",
+    "01/05/26 Transfer to savings -45.00",
+    "Total other subtractions -$45.00",
+    "Note: 01/06/26 is a holiday.",
+    "Service fees",
+    "Date Transaction description Amount",
+    "01/21/26 Monthly fee -5.00",
+    "Total service fees -$5.00",
+    "01/22/26 not a transaction 9.99",
+    "Page 4 of 6",
+]
+SAVINGS = [
+    "Account number: 0000 1111 6789",
+    "Your Regular Savings",
+    "Account summary",
+    "Beginning balance on December 20, 2025 $30.00",
+    "Ending balance on January 21, 2026 $75.02",
+    "Annual Percentage Yield Earned this statement period: 0.01%.",
+    "Deposits and other additions",
+    "Date Description Amount",
+    "01/05/26 Transfer from checking 45.00",
+    "01/21/26 Interest Earned 0.02",
+    "Total deposits and other additions $45.02",
+]
+
+
+def test_combined_statement():
+    doc = make_doc(COVER, NOTICE, CHECKING, CHECKING_2, SAVINGS)
+    assert detect(doc).bank == "Bank of America"
+    checking, savings = BofADeposit().parse(doc)
+    assert [reconcile(a).status for a in (checking, savings)] == ["verified", "verified"]
+    assert (checking.type, checking.last_four) == ("checking", "2345")
+    assert (savings.type, savings.last_four) == ("savings", "6789")
+    assert (checking.period_start, checking.period_end) == (date(2025, 12, 20), date(2026, 1, 21))
+    assert (checking.opening_balance, checking.closing_balance) == (D("100.00"), D("1039.50"))
+    assert (savings.opening_balance, savings.closing_balance) == (D("30.00"), D("75.02"))
+    assert [(t.date, t.description, t.amount, t.page, t.line) for t in checking.transactions] == [
+        (date(2025, 12, 31), "SAMPLE EMPLOYER DES:PAYROLL ID:123 ID:456 PPD", D("1000.00"), 3, 13),
+        (date(2026, 1, 2), "CORNER STORE 01/01 SPRINGFIELD ZZ", D("-10.50"), 4, 6),
+        (date(2026, 1, 5), "Transfer to savings", D("-45.00"), 4, 10),
+        (date(2026, 1, 21), "Monthly fee", D("-5.00"), 4, 15),
+    ]
+    assert [(t.description, t.amount) for t in savings.transactions] == [
+        ("Transfer from checking", D("45.00")),
+        ("Interest Earned", D("0.02")),
+    ]
+
+
+def test_single_account():
+    [account] = BofADeposit().parse(make_doc(COVER[:2], SAVINGS))
+    assert reconcile(account).status == "verified"
+
+
+def test_account_without_transactions():
+    lines = ["Your Regular Savings", *(f"{w} balance on January 2, 2026 $0.00" for w in ("Beginning", "Ending"))]
+    [account] = BofADeposit().parse(make_doc(COVER[:2], lines))
+    assert (account.transactions, account.last_four) == ((), None)
+    assert reconcile(account).status == "verified"
+
+
+def test_unread_row_fails():
+    lines = [t.replace("0.02", "") if "Interest Earned" in t else t for t in SAVINGS]
+    [account] = BofADeposit().parse(make_doc(COVER[:2], lines))
+    assert reconcile(account).status == "failed"
+
+
+def test_unknown_product_is_not_guessed():
+    with pytest.raises(ValueError):
+        BofADeposit().parse(make_doc(COVER, CHECKING, [t.replace("Savings", "Certificate") for t in SAVINGS]))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        # Its credit cards
+        ["www.bankofamerica.com", "Previous Balance $1.00", "New Balance Total $2.00"],
+        # Another bank whose rows name Bank of America
+        ["SAMPLE BANK", *["x"] * 15, "Beginning balance on January 2, 2026 $1.00", "01/02/26 Bank of America 1.00"],
+    ],
+)
+def test_other_statements_are_not_claimed(lines):
+    with pytest.raises(NotParsed) as info:
+        detect(make_doc(lines))
+    assert info.value.reason == "unsupported_bank"
+
+
+def test_parse_long_date():
+    assert parse_long_date("January 2, 2026") == date(2026, 1, 2)

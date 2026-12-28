@@ -70,10 +70,14 @@ PHRASES = (
     "total interest",
     "total new charges",
     "transaction date",
+    # Account names
+    "your bank of america adv plus banking",
+    "your regular savings",
     # Page furniture and boilerplate headings
     "about trailing interest",
     "continued on next page",
     "continued on reverse",
+    "continued on the next page",
     "customer care",
     "foreign spend",
     "important notices",

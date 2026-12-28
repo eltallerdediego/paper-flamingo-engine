@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import calendar
 import re
 from collections.abc import Iterable
 from datetime import date
@@ -10,6 +11,9 @@ from decimal import Decimal
 _MONEY = re.compile(
     r"([+-]?)\s*((?:\$\s*)?(?:\d{1,3}(?:,\d{3})+|\d+)?\.\d\d|\$\s*(?:\d{1,3}(?:,\d{3})+|\d+))(-|\s*CR)?"
 )
+
+_MONTHS = list(calendar.month_name)
+LONG_DATE = rf"(?:{'|'.join(_MONTHS[1:])}) \d{{1,2}}, \d{{4}}"  # January 26, 2026
 
 
 def parse_money(text: str) -> Decimal:
@@ -31,6 +35,12 @@ def parse_date(text: str, period_end: date | None = None) -> date:
         raise ValueError("a date without a year needs the statement period")
     month, day = parts
     return date(period_end.year - (month > period_end.month), month, day)
+
+
+def parse_long_date(text: str) -> date:
+    """`January 26, 2026`."""
+    month, day, year = text.replace(",", "").split()
+    return date(int(year), _MONTHS.index(month), int(day))
 
 
 def match_header(text: str, headers: Iterable[str]) -> str | None:
