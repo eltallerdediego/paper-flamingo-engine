@@ -1,5 +1,6 @@
 """The statement here is invented; tests/fixtures/ holds anonymized real layouts."""
 
+import re
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
@@ -218,6 +219,18 @@ def test_card():
         (date(2026, 1, 2), "STORE 1234 SPRINGFIELD ZZ", D("-70.00"), 2, 11),
         (date(2026, 1, 15), "INTEREST CHARGED ON PURCHASES", D("-1.00"), 2, 14),
     ]
+
+
+def test_real_card_layout():
+    doc = load_fixture(Path(__file__).parent / "fixtures" / "bofa-card-1.json")
+    [account] = detect(doc).parse(doc)
+    assert (account.type, reconcile(account).status) == ("credit_card", "verified")
+    assert len(account.transactions) == 17  # and four $0.00 interest rows
+    assert sum(t.amount > 0 for t in account.transactions) == 1
+    # Foreign purchases: the original amount and currency are on the line below the row.
+    assert sum(re.search(r" [\d,]+\.\d\d XXX$", t.description) is not None for t in account.transactions) == 12
+    # The reference and account number columns are not part of a description.
+    assert not any(re.search(r" 0000 0000\b", t.description) for t in account.transactions)
 
 
 def test_card_table_across_pages():
