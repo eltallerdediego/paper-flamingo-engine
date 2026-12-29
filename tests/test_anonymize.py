@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import amex_doc, chase_doc, make_pdf
+from conftest import amex_doc, chase_doc, make_doc, make_pdf
 
 from paper_flamingo_engine import anonymize as anon
 from paper_flamingo_engine import cli as cli
@@ -17,7 +17,7 @@ from paper_flamingo_engine.anonymize import (
     load_fixture,
 )
 from paper_flamingo_engine.banks.amex import Amex
-from paper_flamingo_engine.banks.chase import ChaseChecking
+from paper_flamingo_engine.banks.chase import ChaseCard, ChaseChecking
 from paper_flamingo_engine.cli import main
 from paper_flamingo_engine.document import extract
 from paper_flamingo_engine.model import Document, Line, Page, Word
@@ -201,6 +201,24 @@ def test_keep_arithmetic_with_running_balances(newest_first):
     [after] = ChaseChecking().parse(anonymize(doc, keep_arithmetic=True))
     assert reconcile(after).status == "verified"
     assert [t.balance is not None for t in after.transactions] == [True] * 4
+
+
+@pytest.mark.parametrize("closing", ["$0.00", "$0.03", "-$0.03"])
+def test_keep_arithmetic_with_a_small_closing_balance(closing):
+    cents = {"$0.00": 0, "$0.03": 3, "-$0.03": -3}[closing]
+    lines = [
+        "www.chase.com/cardhelp",
+        "Previous Balance $900.00",
+        f"New Balance {closing}",
+        "Opening/Closing Date 12/20/25 - 01/19/26",
+        "ACCOUNT ACTIVITY",
+        f"01/02 Payment Thank You -{950 - cents / 100:.2f}",
+        "01/03 CORNER STORE 25.00",
+        "01/04 CORNER STORE 25.00",
+    ]
+    [after] = ChaseCard().parse(anonymize(make_doc(lines), keep_arithmetic=True))
+    assert reconcile(after).status == "verified"
+    assert after.transactions[1].amount == after.transactions[2].amount
 
 
 def test_transactions_do_not_show_that_they_equal_a_printed_amount():

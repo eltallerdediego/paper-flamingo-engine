@@ -2,7 +2,7 @@
 
 Local-first parser for US bank statement PDFs. Every account is checked against the statement's own balances.
 
-> **Status: early development.** `main` parses American Express credit cards, Bank of America checking, savings and credit cards, and Chase checking; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
+> **Status: early development.** `main` parses American Express credit cards, Bank of America checking, savings and credit cards, and Chase checking and credit cards; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
 
 ## Supported banks
 | Bank | Accounts | Status |
@@ -11,8 +11,9 @@ Local-first parser for US bank statement PDFs. Every account is checked against 
 | Bank of America | checking + savings (combined statement) | stable: checked on 10 real combined statements, 201 transactions (183 checking, 18 savings) |
 | Bank of America | credit card | experimental: checked on 4 real statements, 26 transactions |
 | Chase | checking | experimental: checked on 2 real statements, 12 transactions |
+| Chase | credit card | experimental: checked on 1 real statement, 22 transactions |
 
-Chase credit cards, Citi, Ally and Capital One are next.
+Citi, Ally and Capital One are next.
 
 ## What it will do
 - Read text-based PDF statements from major US banks and credit cards on your own computer. No network calls, no uploads.
