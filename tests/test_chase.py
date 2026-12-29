@@ -1,11 +1,13 @@
-"""The statements here are invented."""
+"""The statements here are invented; tests/fixtures/ holds anonymized real layouts."""
 
 from datetime import date
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 from conftest import chase_doc, make_doc
 
+from paper_flamingo_engine.anonymize import load_fixture
 from paper_flamingo_engine.banks import detect
 from paper_flamingo_engine.banks.chase import ChaseChecking
 from paper_flamingo_engine.errors import NotParsed
@@ -89,6 +91,18 @@ def test_section_layout():
         (date(2026, 1, 6), "Sample Utility", D("-5.00"), None),
         (date(2026, 1, 21), "Monthly Service Fee", D("-5.00"), None),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "directions", "running"),
+    [("chase-checking-1", "+-+--", True), ("chase-checking-2", "+++----", False)],  # 2: unsigned amounts
+)
+def test_real_layouts(name, directions, running):
+    doc = load_fixture(Path(__file__).parent / "fixtures" / f"{name}.json")
+    [account] = detect(doc).parse(doc)
+    assert reconcile(account).status == "verified"
+    assert "".join("+" if t.amount > 0 else "-" for t in account.transactions) == directions
+    assert all((t.balance is not None) == running for t in account.transactions)
 
 
 def test_section_missing_from_the_summary_fails():
