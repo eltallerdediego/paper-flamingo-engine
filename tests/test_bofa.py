@@ -2,10 +2,12 @@
 
 from datetime import date
 from decimal import Decimal as D
+from pathlib import Path
 
 import pytest
 from conftest import make_doc
 
+from paper_flamingo_engine.anonymize import load_fixture
 from paper_flamingo_engine.banks import detect
 from paper_flamingo_engine.banks.bofa import BofADeposit
 from paper_flamingo_engine.banks.common import parse_long_date
@@ -99,6 +101,27 @@ def test_combined_statement():
         ("Transfer from checking", D("45.00")),
         ("Interest Earned", D("0.02")),
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "checking_rows", "wrapped"),
+    [("bofa-deposit-1", 26, 13), ("bofa-deposit-2", 17, 5)],  # 1: tables continued on the next page; 2: service fees
+)
+def test_real_layouts(name, checking_rows, wrapped):
+    doc = load_fixture(Path(__file__).parent / "fixtures" / f"{name}.json")
+    assert detect(doc).bank == "Bank of America"
+    accounts = BofADeposit().parse(doc)
+    assert [(a.type, len(a.transactions)) for a in accounts] == [("checking", checking_rows), ("savings", 2)]
+    assert [reconcile(a).status for a in accounts] == ["verified", "verified"]
+    # Words beyond the row's own line; more than a few would mean that the parser read a notice into a description.
+    lines = {p.number: p.lines for p in doc.pages}
+    extra = [
+        len(t.description.split()) - (len(lines[t.page][t.line].text.split()) - 2)
+        for a in accounts
+        for t in a.transactions
+    ]
+    assert sum(n > 0 for n in extra) == wrapped
+    assert max(extra) <= 4
 
 
 def test_single_account():
