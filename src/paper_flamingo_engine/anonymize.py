@@ -4,9 +4,10 @@ Works without a parser, because its main use is statements that fail to parse. D
 structural.py (never on a line that starts with a date) and an explicit set of symbols are kept. The rest is replaced
 so that a reader, or CI, can tell from the fixture alone that it is fake: letters become x/X and digits become 0.
 Money and dates must stay parseable, so they become random values of the same shape and dates shifted by whole months.
+Zero amounts stay zero: they are placeholders, and a random amount there would break the arithmetic.
 
 What a fixture still shows: layout, word lengths and letter case, how many digits an amount has, days of the month,
-and which amounts are equal to each other. A person reviews every fixture before it is shared.
+which amounts are zero and which are equal to each other. A person reviews every fixture before it is shared.
 """
 
 from __future__ import annotations
@@ -153,14 +154,16 @@ def _is_clean(text: str, row: bool) -> bool:
 
 
 def _unchanged(original: Document, result: Document) -> Iterator[tuple[int, int]]:
-    """Places where a money or date value is the same as in the original."""
+    """Places where a money or date value, other than zero, is the same as in the original."""
     for before, after in zip(original.pages, result.pages, strict=True):
         for index, (old, new) in enumerate(zip(before.lines, after.lines, strict=True)):
             match = _words_match(old)
             olds, news = _texts(old, match), _texts(new, match)
             for a, b in zip(olds, news, strict=True):
                 a_values, b_values = _values(a), _values(b)
-                if len(a_values) != len(b_values) or any(x == y for x, y in zip(a_values, b_values, strict=True)):
+                if len(a_values) != len(b_values) or any(
+                    x == y and re.search("[1-9]", x) for x, y in zip(a_values, b_values, strict=True)
+                ):
                     yield before.number, index
 
 
@@ -252,7 +255,9 @@ class _Replacer:
         return re.sub(r"\d", lambda _: next(new), value)
 
     def _amount(self, old: int) -> int:
-        """Another number with as many digits, never 0."""
+        """Another number with as many digits; 0 stays 0."""
+        if old == 0:
+            return 0
         size = 10 ** (len(str(old)) - 1)
         while (new := self._random.randrange(size, size * 10)) == old:
             pass
