@@ -2,7 +2,7 @@
 
 Local-first parser for US bank statement PDFs. Every account is checked against the statement's own balances.
 
-> **Status: early development.** `main` parses American Express credit cards and Bank of America checking, savings and credit cards; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
+> **Status: early development.** `main` parses American Express credit cards, Bank of America checking, savings and credit cards, and Chase checking; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
 
 ## Supported banks
 | Bank | Accounts | Status |
@@ -10,8 +10,9 @@ Local-first parser for US bank statement PDFs. Every account is checked against 
 | American Express | credit card | stable: checked on 9 real statements, 435 transactions |
 | Bank of America | checking + savings (combined statement) | stable: checked on 10 real combined statements, 201 transactions (183 checking, 18 savings) |
 | Bank of America | credit card | experimental: checked on 4 real statements, 26 transactions |
+| Chase | checking | experimental: checked on 2 real statements, 12 transactions |
 
-Chase, Citi, Ally and Capital One are next.
+Chase credit cards, Citi, Ally and Capital One are next.
 
 ## What it will do
 - Read text-based PDF statements from major US banks and credit cards on your own computer. No network calls, no uploads.
@@ -52,7 +53,7 @@ This writes the statement's layout with its contents replaced, for any bank, whe
 
 - Letters become `x` and digits become `0`, except in labels that banks print on every statement ("New Balance", "Payment Due Date"). On lines that start with a date, such as transactions, nothing is kept.
 - Amounts become random amounts of the same shape; `$0.00` stays. All dates move by the same number of months.
-- With `--keep-arithmetic`, the balances still add up. This needs a statement that already parses and reconciles.
+- With `--keep-arithmetic`, the balances still add up, running balances included. This needs a statement that already parses and reconciles.
 - If the built-in checks find anything else left over, nothing is written.
 
 A fixture still shows word lengths, days of the month, how many digits each amount has, and which amounts are zero or equal. Read all of it before you share it; see [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -119,3 +119,30 @@ def amex_doc(closing: str = "$222.75") -> Document:
             "Days in Billing Period:31",
         ],
     )
+
+
+def chase_doc(opening: str, closing: str, rows: list[str]) -> Document:
+    """An invented Chase checking statement with a running balance."""
+    return make_doc(
+        [
+            "December 20, 2025throughJanuary 21, 2026",
+            "JPMorgan Chase Bank, N.A.",
+            "Account Number:",
+            "000000111112345",
+            "*start*summary",
+            "CHECKING SUMMARY",
+            "AMOUNT",
+            f"Beginning Balance {opening}",
+            "Deposits and Additions 1,200.00",
+            "Electronic Withdrawals -1,100.00",
+            f"Ending Balance {closing}",
+            "*end*summary",
+            "TRANSACTION DETAIL",
+            "DATE DESCRIPTION AMOUNT BALANCE",
+            f"Beginning Balance {opening}",
+            *rows,
+            f"Ending Balance {closing}",
+            "*end*transaction detail",
+            "01/22 not a transaction 9.99 9.99",
+        ]
+    )
