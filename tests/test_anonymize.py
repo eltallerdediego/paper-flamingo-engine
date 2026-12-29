@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import amex_doc, make_pdf
+from conftest import amex_doc, chase_doc, make_pdf
 
 from paper_flamingo_engine import anonymize as anon
 from paper_flamingo_engine import cli as cli
@@ -17,6 +17,7 @@ from paper_flamingo_engine.anonymize import (
     load_fixture,
 )
 from paper_flamingo_engine.banks.amex import Amex
+from paper_flamingo_engine.banks.chase import ChaseChecking
 from paper_flamingo_engine.cli import main
 from paper_flamingo_engine.document import extract
 from paper_flamingo_engine.model import Document, Line, Page, Word
@@ -125,6 +126,10 @@ def test_equal_amounts_stay_equal():
         ("MAR 5", "FEB 5"),
         ("March 2026", "February 2026"),
         ("January", "December"),
+        ("January 15, 2026throughMarch 10, 2026", "December 15, 2025xxxxxxxFebruary 10, 2026"),
+        ("April 9, 2026throughMay 8, 2026", "March 9, 2026xxxxxxxApril 8, 2026"),
+        ("May 9, 2026 to June 8, 2026", "April 9, 2026 xx May 8, 2026"),
+        ("Apr 9 - May 8, 2026", "Mar 9 - Apr 8, 2026"),
         ("you may", "xxx xxx"),
     ],
 )
@@ -186,6 +191,26 @@ def test_keep_arithmetic():
     assert reconcile(after).status == "verified"
     assert len(after.transactions) == len(before.transactions)
     assert after.closing_balance != before.closing_balance
+
+
+@pytest.mark.parametrize("newest_first", [False, True])
+def test_keep_arithmetic_with_running_balances(newest_first):
+    rows = [("900.00", "1000.00"), ("-800.00", "200.00"), ("300.00", "500.00"), ("-300.00", "200.00")]
+    lines = [f"01/{d:02d} CORNER STORE {amount} {balance}" for d, (amount, balance) in enumerate(rows, 10)]
+    doc = chase_doc(opening="$100.00", closing="$200.00", rows=lines[::-1] if newest_first else lines)
+    [after] = ChaseChecking().parse(anonymize(doc, keep_arithmetic=True))
+    assert reconcile(after).status == "verified"
+    assert [t.balance is not None for t in after.transactions] == [True] * 4
+
+
+def test_transactions_do_not_show_that_they_equal_a_printed_amount():
+    lines = (
+        anonymize(doc_of("no fee with $15000.00 or more", "01/15 DEPOSIT 15000.00", "01/16 DEPOSIT 15000.00"))
+        .pages[0]
+        .lines
+    )
+    fee, *deposits = (re.search(r"\d+\.\d\d", ln.text)[0] for ln in lines)
+    assert deposits[0] == deposits[1] != fee
 
 
 def test_keep_arithmetic_needs_a_statement_that_reconciles(capsys, monkeypatch, statement: Path, tmp_path: Path):
