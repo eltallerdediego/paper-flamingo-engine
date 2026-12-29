@@ -2,15 +2,16 @@
 
 Local-first parser for US bank statement PDFs. Every account is checked against the statement's own balances.
 
-> **Status: early development.** `main` parses American Express credit cards and Bank of America checking and savings; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
+> **Status: early development.** `main` parses American Express credit cards and Bank of America checking, savings and credit cards; every other text PDF reports `unsupported_bank`. The PyPI release (0.0.1) only installs the `flamingo` command.
 
 ## Supported banks
 | Bank | Accounts | Status |
 |---|---|---|
 | American Express | credit card | stable: checked on 9 real statements, 435 transactions |
 | Bank of America | checking + savings (combined statement) | stable: checked on 10 real combined statements, 201 transactions (183 checking, 18 savings) |
+| Bank of America | credit card | experimental: checked on 4 real statements, 26 transactions |
 
-Bank of America credit cards, Chase, Citi, Ally and Capital One are next.
+Chase, Citi, Ally and Capital One are next.
 
 ## What it will do
 - Read text-based PDF statements from major US banks and credit cards on your own computer. No network calls, no uploads.
@@ -50,11 +51,11 @@ flamingo anonymize statement.pdf --out fixture.json
 This writes the statement's layout with its contents replaced, for any bank, whether or not it parses:
 
 - Letters become `x` and digits become `0`, except in labels that banks print on every statement ("New Balance", "Payment Due Date"). On lines that start with a date, such as transactions, nothing is kept.
-- Amounts become random amounts of the same shape. All dates move by the same number of months.
+- Amounts become random amounts of the same shape; `$0.00` stays. All dates move by the same number of months.
 - With `--keep-arithmetic`, the balances still add up. This needs a statement that already parses and reconciles.
 - If the built-in checks find anything else left over, nothing is written.
 
-A fixture still shows word lengths, days of the month, how many digits each amount has and which amounts are equal. Read all of it before you share it; see [CONTRIBUTING.md](CONTRIBUTING.md).
+A fixture still shows word lengths, days of the month, how many digits each amount has, and which amounts are zero or equal. Read all of it before you share it; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Fixtures prove that a parser reads a real layout. Parsing of real PDFs is checked privately by the maintainer, because those files can't be published.
 
