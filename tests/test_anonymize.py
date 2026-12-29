@@ -98,7 +98,7 @@ def test_fixture_check_finds_labels_in_rows():
 
 @pytest.mark.parametrize(
     "text",
-    ["$1,234.56", "-$5.00", "-$5.00⧫", "+$0.12", ".66", "1,234.56", "12.34-", "$35", "$35,000", "9.99", "$0", "$0.00"],
+    ["$1,234.56", "-$5.00", "-$5.00⧫", "+$0.12", ".66", "1,234.56", "12.34-", "$35", "$35,000", "9.99"],
 )
 def test_money_keeps_its_shape_and_changes_value(text):
     new = run(text)
@@ -257,3 +257,10 @@ def test_every_committed_fixture_is_clean():
     assert all(p.suffix == ".json" for p in files)
     for path in files:
         assert find_leaks(load_fixture(path)) == [], path.name
+
+
+def test_zero_amounts_stay_zero():
+    doc = anonymize(doc_of("Interest $0.00", "Fees .00 -0.00 $0.05"))
+    assert doc.pages[0].lines[0].text == "Interest $0.00"
+    assert doc.pages[0].lines[1].text.startswith("Fees .00 -0.00 $0.0")
+    assert doc.pages[0].lines[1].text[-1] not in "05"

@@ -1,5 +1,6 @@
 """The statement here is invented; tests/fixtures/ holds anonymized real layouts."""
 
+import re
 from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
@@ -9,7 +10,7 @@ from conftest import make_doc
 
 from paper_flamingo_engine.anonymize import load_fixture
 from paper_flamingo_engine.banks import detect
-from paper_flamingo_engine.banks.bofa import BofADeposit
+from paper_flamingo_engine.banks.bofa import BofACard, BofADeposit
 from paper_flamingo_engine.banks.common import parse_long_date
 from paper_flamingo_engine.errors import NotParsed
 from paper_flamingo_engine.reconcile import reconcile
@@ -150,8 +151,8 @@ def test_unknown_product_is_not_guessed():
 @pytest.mark.parametrize(
     "lines",
     [
-        # Its credit cards
-        ["www.bankofamerica.com", "Previous Balance $1.00", "New Balance Total $2.00"],
+        # Neither a deposit account nor a card
+        ["www.bankofamerica.com", "Loan statement", "Previous Balance $1.00"],
         # Another bank whose rows name Bank of America
         ["SAMPLE BANK", *["x"] * 15, "Beginning balance on January 2, 2026 $1.00", "01/02/26 Bank of America 1.00"],
     ],
@@ -164,3 +165,81 @@ def test_other_statements_are_not_claimed(lines):
 
 def test_parse_long_date():
     assert parse_long_date("January 2, 2026") == date(2026, 1, 2)
+
+
+CARD = [
+    "www.bankofamerica.com",
+    "P.O.BOX15284 Bank of America",
+    "December 16 - January 15, 2026",
+    "Account Summary/Payment Information New Balance Total $92.50",
+    "Previous Balance $150.00",
+    "Payments and Other Credits -$157.25",
+    "Purchases and Adjustments $98.75",
+    "Interest Charged $1.00",
+    "New Balance Total $92.50 Late Payment Warning: If we do not receive",
+    "Statement Closing Date 01/15/2026",
+    "BANK OF AMERICA Account Number: 0000 1111 2222 2345",
+]
+CARD_ROWS = [
+    "JANE SAMPLE ! Account # 0000 1111 2222 2345 ! December 16 - January 15, 2026",
+    "Transactions",
+    "Transaction Posting Reference Account",
+    "Date Date Description Number Number Amount Total",
+    "Payments and Other Credits",
+    "01/03 01/03 PAYMENT - THANK YOU 0001 2345 -150.00",
+    "01/04 01/05 CORNER STORE REFUND 0002 2345 -7.25",
+    "TOTAL PAYMENTS AND OTHER CREDITS FOR THIS PERIOD -$157.25",
+    "Purchases and Adjustments",
+    "12/18 12/20 MERCADO EJEMPLO CIUDAD DE MEX 0003 2345 28.75",
+    "540.00 MXN",
+    "01/02 01/03 STORE 1234 SPRINGFIELD ZZ 0004 2345 70.00",
+    "TOTAL PURCHASES AND ADJUSTMENTS FOR THIS PERIOD $98.75",
+    "Interest Charged",
+    "01/15 01/15 INTEREST CHARGED ON PURCHASES 1.00",
+    "01/15 01/15 INTEREST CHARGED ON BALANCE TRANSFERS 0.00",
+    "TOTAL INTEREST CHARGED FOR THIS PERIOD $1.00",
+    "2026 Totals Year-to-Date",
+    "01/15 01/15 not a transaction 9.99",
+]
+
+
+def test_card():
+    doc = make_doc(CARD, CARD_ROWS)
+    parser = detect(doc)
+    assert (parser.bank, parser.status) == ("Bank of America", "experimental")
+    [account] = parser.parse(doc)
+    assert reconcile(account).status == "verified"
+    assert (account.type, account.last_four) == ("credit_card", "2345")
+    assert (account.period_start, account.period_end) == (date(2025, 12, 16), date(2026, 1, 15))
+    assert (account.opening_balance, account.closing_balance) == (D("150.00"), D("92.50"))
+    assert [(t.date, t.description, t.amount, t.page, t.line) for t in account.transactions] == [
+        (date(2026, 1, 3), "PAYMENT - THANK YOU", D("150.00"), 2, 5),
+        (date(2026, 1, 4), "CORNER STORE REFUND", D("7.25"), 2, 6),
+        (date(2025, 12, 18), "MERCADO EJEMPLO CIUDAD DE MEX 540.00 MXN", D("-28.75"), 2, 9),
+        (date(2026, 1, 2), "STORE 1234 SPRINGFIELD ZZ", D("-70.00"), 2, 11),
+        (date(2026, 1, 15), "INTEREST CHARGED ON PURCHASES", D("-1.00"), 2, 14),
+    ]
+
+
+def test_real_card_layout():
+    doc = load_fixture(Path(__file__).parent / "fixtures" / "bofa-card-1.json")
+    [account] = detect(doc).parse(doc)
+    assert (account.type, reconcile(account).status) == ("credit_card", "verified")
+    assert len(account.transactions) == 17  # and four $0.00 interest rows
+    assert sum(t.amount > 0 for t in account.transactions) == 1
+    # Foreign purchases: the original amount and currency are on the line below the row.
+    assert sum(re.search(r" [\d,]+\.\d\d XXX$", t.description) is not None for t in account.transactions) == 12
+    # The reference and account number columns are not part of a description.
+    assert not any(re.search(r" 0000 0000\b", t.description) for t in account.transactions)
+
+
+def test_card_table_across_pages():
+    first, second = CARD_ROWS[:10] + ["Page 3 of 4"], CARD_ROWS[11:]
+    [account] = BofACard().parse(make_doc(CARD, first, second))
+    assert reconcile(account).status == "verified"
+    assert account.transactions[2].description == "MERCADO EJEMPLO CIUDAD DE MEX"
+
+
+def test_card_without_a_period_is_not_guessed():
+    with pytest.raises(ValueError):
+        BofACard().parse(make_doc([t for t in CARD if "January" not in t]))
