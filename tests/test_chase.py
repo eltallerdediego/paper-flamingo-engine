@@ -202,3 +202,12 @@ def test_card_table_across_pages():
     second = ["ACCOUNT ACTIVITY (CONTINUED)", *CARD_ROWS[10:]]
     [account] = ChaseCard().parse(make_doc(CARD, CARD_ROWS[:10], second))
     assert reconcile(account).status == "verified"
+
+
+def test_real_card_layout():
+    doc = load_fixture(Path(__file__).parent / "fixtures" / "chase-card-1.json")
+    [account] = detect(doc).parse(doc)
+    assert (account.type, reconcile(account).status) == ("credit_card", "verified")
+    assert [sum(t.amount > 0 for t in account.transactions), len(account.transactions)] == [3, 22]
+    # Foreign purchases: date, currency, original amount and rate are on the two lines below the row.
+    assert sum(t.description.endswith("(XXXXX XXXX)") for t in account.transactions) == 15
