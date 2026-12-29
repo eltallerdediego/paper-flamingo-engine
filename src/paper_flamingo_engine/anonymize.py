@@ -219,8 +219,24 @@ class _Replacer:
         if (False, True, abs(old)) in self._amounts:  # also the opening balance
             return self._replaced(account.closing_balance, row=False) == closing
         if not _same_shape(old, closing):
-            return False
+            return not self._running and self._fit(account, sign, closing)
         self._amounts[False, True, abs(old)] = abs(closing)
+        return True
+
+    def _fit(self, account: ParsedAccount, sign: int, closing: int) -> bool:
+        """Change one transaction so that a small closing balance, such as $0.00, keeps its shape."""
+        sizes = [abs(t.amount) for t in account.transactions]
+        once = [t.amount for t in account.transactions if sizes.count(abs(t.amount)) == 1]
+        if not once:
+            return False
+        amount = max(once, key=abs)
+        old = int(account.closing_balance * 100)
+        target = self._amount(abs(old)) * (-1 if old < 0 else 1)
+        new = self._replaced(amount, row=True) + sign * (target - closing)
+        if not _same_shape(int(amount * 100), new):
+            return False
+        self._amounts[True, True, int(abs(amount) * 100)] = abs(new)
+        self._amounts[False, True, abs(old)] = abs(target)
         return True
 
     def _running_balances(self, account: ParsedAccount, opening: int, sign: int) -> bool:

@@ -9,7 +9,7 @@ from conftest import chase_doc, make_doc
 
 from paper_flamingo_engine.anonymize import load_fixture
 from paper_flamingo_engine.banks import detect
-from paper_flamingo_engine.banks.chase import ChaseChecking
+from paper_flamingo_engine.banks.chase import ChaseCard, ChaseChecking
 from paper_flamingo_engine.errors import NotParsed
 from paper_flamingo_engine.reconcile import reconcile
 
@@ -125,3 +125,89 @@ def test_other_statements_are_not_claimed():
     with pytest.raises(NotParsed) as info:
         detect(make_doc(["SAMPLE BANK", "CHECKING SUMMARY", *["x"] * 15, "01/02 JPMorgan Chase transfer 1.00"]))
     assert info.value.reason == "unsupported_bank"
+
+
+CARD = [
+    "Manage your account online at: Customer Service: Mobile:",
+    "www.chase.com/cardhelp 1-800-555-0100",
+    "New Balance",
+    "Account Number: XXXX XXXX XXXX 2345 notice text",
+    "Previous Balance $150.00",
+    "Payment, Credits -$157.25 notice text",
+    "Purchases +$98.75",
+    "New Balance $92.50 more notice text",
+    "Opening/Closing Date 12/20/25 - 01/19/26",
+    "New Balance: $92.50",
+]
+CARD_ROWS = [
+    "ACCOUNT ACTIVITY",
+    "Date of",
+    "Transaction Merchant Name or Transaction Description $ Amount",
+    "PAYMENTS AND OTHER CREDITS",
+    "01/03 Payment Thank You-Mobile -150.00",
+    "01/04 CORNER STORE SPRINGFIELD ZZ -7.25",
+    "PURCHASE",
+    "12/21 MERCADO EJEMPLO CIUDAD DE MEX 28.25",
+    "12/22 MEXICAN PESO",
+    "540.00 X 0.052314814 (EXCHG RATE)",
+    "01/02 CORNER STORE 555-0100 ZZ 70.00",
+    "Order Number 123-456",
+    "01/05 KIOSK SPRINGFIELD ZZ .50",
+    "INTEREST CHARGED",
+    "01/19 PURCHASE INTEREST CHARGE 1.00",
+    "01/19 CASH ADVANCE INTEREST CHARGE 0.00",
+    "2026 Totals Year-to-Date",
+    "Total fees charged in 2026 $0.00",
+]
+POINTS = [  # layout taken from the hosted app's notes on Amazon cards, not from a real statement here
+    "ACCOUNT ACTIVITY (CONTINUED)",
+    "PURCHASES AND REDEMPTIONS",
+    "01/06 SAMPLE SHOP 568.68 56,868",
+    "01/07 not on the balance 9.99",
+]
+
+
+def test_card():
+    doc = make_doc(CARD, CARD_ROWS)
+    parser = detect(doc)
+    assert (parser.bank, parser.status) == ("Chase", "experimental")
+    [account] = parser.parse(doc)
+    assert reconcile(account).status == "verified"
+    assert (account.type, account.last_four) == ("credit_card", "2345")
+    assert (account.period_start, account.period_end) == (date(2025, 12, 20), date(2026, 1, 19))
+    assert (account.opening_balance, account.closing_balance) == (D("150.00"), D("92.50"))
+    assert [(t.date, t.description, t.amount, t.line) for t in account.transactions] == [
+        (date(2026, 1, 3), "Payment Thank You-Mobile", D("150.00"), 4),
+        (date(2026, 1, 4), "CORNER STORE SPRINGFIELD ZZ", D("7.25"), 5),
+        (
+            date(2025, 12, 21),
+            "MERCADO EJEMPLO CIUDAD DE MEX 12/22 MEXICAN PESO 540.00 X 0.052314814 (EXCHG RATE)",
+            D("-28.25"),
+            7,
+        ),
+        (date(2026, 1, 2), "CORNER STORE 555-0100 ZZ", D("-70.00"), 10),
+        (date(2026, 1, 5), "KIOSK SPRINGFIELD ZZ", D("-0.50"), 12),
+        (date(2026, 1, 19), "PURCHASE INTEREST CHARGE", D("-1.00"), 14),
+    ]
+
+
+@pytest.mark.parametrize("rows", [CARD_ROWS, CARD_ROWS[:-2]], ids=["after the totals", "no totals"])
+def test_card_purchases_paid_with_points_are_left_out(rows):
+    [account] = ChaseCard().parse(make_doc(CARD, rows, POINTS))
+    assert reconcile(account).status == "verified"
+    assert len(account.transactions) == 6
+
+
+def test_card_table_across_pages():
+    second = ["ACCOUNT ACTIVITY (CONTINUED)", *CARD_ROWS[10:]]
+    [account] = ChaseCard().parse(make_doc(CARD, CARD_ROWS[:10], second))
+    assert reconcile(account).status == "verified"
+
+
+def test_real_card_layout():
+    doc = load_fixture(Path(__file__).parent / "fixtures" / "chase-card-1.json")
+    [account] = detect(doc).parse(doc)
+    assert (account.type, reconcile(account).status) == ("credit_card", "verified")
+    assert [sum(t.amount > 0 for t in account.transactions), len(account.transactions)] == [3, 22]
+    # Foreign purchases: date, currency, original amount and rate are on the two lines below the row.
+    assert sum(t.description.endswith("(XXXXX XXXX)") for t in account.transactions) == 15
